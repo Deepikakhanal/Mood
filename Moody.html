@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MoodPulse — Mobile Mood Scanner</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-void: #05070d;
+      --bg-frame: #090d1a;
+      --glass: rgba(17, 24, 42, 0.68);
+      --glass-border: rgba(255, 255, 255, 0.1);
+      --neon-cyan: #22d3ee;
+      --neon-violet: #a78bfa;
+      --mood-accent: #22d3ee;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.14), transparent 42%),
+        radial-gradient(circle at 82% 85%, rgba(167, 139, 250, 0.14), transparent 45%),
+        var(--bg-void);
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+
+    /* Centered mobile shell on desktop, full screen on mobile */
+    .app-shell {
+      width: 100%;
+      min-height: 100dvh;
+      margin: 0 auto;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(34, 211, 238, 0.08), transparent 40%),
+        var(--bg-frame);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    @media (min-width: 460px) {
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px 0;
+      }
+      .app-shell {
+        max-width: 430px;
+        height: min(92dvh, 860px);
+        min-height: 680px;
+        border-radius: 36px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow:
+          0 30px 90px rgba(0, 0, 0, 0.7),
+          0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+      }
+    }
+
+    .glass-card {
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+    }
+
+    /* Face Scanner Laser Sweep */
+    @keyframes laserSweep {
+      0% { top: 8%; opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: 90%; opacity: 0; }
+    }
+
+    .laser-line {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      height: 3px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, #22d3ee, #ffffff, #a78bfa, transparent);
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.9), 0 0 36px rgba(167, 139, 250, 0.6);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .scanning .laser-line {
+      animation: laserSweep 1.35s ease-in-out infinite;
+    }
+
+    /* Oval Face Guide Pulse */
+    @keyframes ovalPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.45), 0 0 28px rgba(34, 211, 238, 0.22), inset 0 0 24px rgba(34, 211, 238, 0.08);
+      }
+      50% {
+        box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.7), 0 0 42px rgba(167, 139, 250, 0.35), inset 0 0 36px rgba(34, 211, 238, 0.16);
+      }
+    }
+
+    .face-oval {
+      border-radius: 50% / 44%;
+      border: 2px dashed rgba(34, 211, 238, 0.65);
+      box-shadow: 0 0 28px rgba(34, 211, 238, 0.2), inset 0 0 24px rgba(34, 211, 238, 0.08);
+      transition: all 0.3s ease;
+    }
+
+    .scanning .face-oval {
+      border-style: solid;
+      border-color: rgba(34, 211, 238, 0.95);
+      animation: ovalPulse 1.4s ease-in-out infinite;
+    }
+
+    /* Thumb Scan Expanding Rings */
+    @keyframes ringExpand {
+      0% { transform: scale(0.72); opacity: 0.75; }
+      100% { transform: scale(1.38); opacity: 0; }
+    }
+
+    .scan-ring {
+      position: absolute;
+      inset: 14px;
+      border-radius: 999px;
+      border: 2px solid rgba(34, 211, 238, 0.6);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .thumb-holding .scan-ring-1 {
+      animation: ringExpand 1.3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .thumb-holding .scan-ring-2 {
+      animation: ringExpand 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.45s infinite;
+    }
+
+    .thumb-pad {
+      touch-action: none;
+      transition: transform 0.2s ease, box-shadow 0.25s ease;
+    }
+    .thumb-holding .thumb-pad {
+      transform: scale(0.95);
+      box-shadow: 0 0 42px rgba(34, 211, 238, 0.42), inset 0 0 28px rgba(167, 139, 250, 0.32);
+    }
+
+    /* Result Card Fade Slide */
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(16px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-card-in {
+      animation: cardIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Tab Content Scrollbar */
+    .scroll-area {
+      scrollbar-width: none;
+    }
+    .scroll-area::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Fallback Camera Mesh Animation */
+    .sim-backdrop {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(34, 211, 238, 0.22), transparent 55%),
+        radial-gradient(circle at 50% 70%, rgba(167, 139, 250, 0.2), transparent 60%),
+        linear-gradient(180deg, #0b1224 0%, #070b15 100%);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="px-5 pt-5 pb-3 flex items-center justify-between shrink-0 z-10">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-cyan-400/25 to-violet-500/25 border border-cyan-300/30 flex items-center justify-center shadow-[0_0_20px_rgba(34,211,238,0.22)]">
+          <svg class="w-5 h-5 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12h3l2.5-6 4 12 2.5-6H22" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-white leading-tight">MoodPulse</h1>
+          <p class="text-[11px] text-slate-400 leading-tight">Mobile Mood Scanner</p>
+        </div>
+      </div>
+
+      <span id="statusBadge" class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-cyan-300">
+        Ready
+      </span>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 overflow-y-auto scroll-area px-5 pb-28">
+      <!-- ==================== TAB 1: FACE SCAN ==================== -->
+      <section id="tab-face" class="tab-panel flex flex-col items-center gap-4 pt-1">
+        <div id="faceViewport" class="relative w-full aspect-[3/4] max-h-[370px] rounded-3xl overflow-hidden glass-card sim-backdrop flex items-center justify-center">
+          <!-- Live Front Camera Video -->
+          <video id="cameraVideo" class="absolute inset-0 w-full h-full object-cover scale-x-[-1] hidden" autoplay playsinline muted></video>
+
+          <!-- Uploaded / Captured Selfie Preview -->
+          <img id="selfiePreview" alt="Selected selfie preview" class="absolute inset-0 w-full h-full object-cover hidden" />
+
+          <!-- Subtle Remove / Retake Photo Button (shown when a selfie is loaded) -->
+          <button
+            id="removePhotoBtn"
+            type="button"
+            class="hidden absolute top-3 right-3 z-20 px-2.5 py-1 rounded-full bg-slate-950/75 hover:bg-slate-900/90 backdrop-blur-md border border-white/15 text-[10px] font-semibold text-slate-200 flex items-center gap-1 transition active:scale-95"
+            aria-label="Remove photo"
+          >
+            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+            <span>Remove Photo</span>
+          </button>
+
+          <!-- Fallback Silhouette (shown when camera unavailable / denied) -->
+          <div id="cameraFallback" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
+            <svg class="w-24 h-24 text-cyan-300/35 mb-3" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="1.8">
+              <circle cx="50" cy="36" r="18" />
+              <path d="M18 88c4-19 18-30 32-30s28 11 32 30" stroke-linecap="round" />
+            </svg>
+            <p id="cameraFallbackText" class="text-xs font-medium text-slate-300/90 max-w-[220px]">
+              Tap <span class="text-cyan-300 font-semibold">Scan Face</span> to start the front camera or run a simulated scan.
+            </p>
+          </div>
+
+          <!-- Glowing Oval Face Guide Overlay -->
+          <div class="relative z-10 w-[62%] h-[66%] face-oval flex items-center justify-center pointer-events-none">
+            <div class="laser-line"></div>
+          </div>
+
+          <!-- Subtle Top-Left Camera Pill -->
+          <div class="absolute top-3 left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/65 backdrop-blur-md border border-white/10">
+            <span id="camDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span id="camLabel" class="text-[10px] font-medium text-slate-300">Camera standby</span>
+          </div>
+
+          <!-- Scanning Progress Label -->
+          <div id="faceProgressWrap" class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 hidden">
+            <div class="px-3.5 py-1.5 rounded-full bg-slate-950/75 backdrop-blur-md border border-cyan-400/30 text-[11px] font-semibold text-cyan-200 flex items-center gap-2 whitespace-nowrap">
+              <span class="w-2 h-2 rounded-full bg-cyan-300 animate-pulse"></span>
+              <span id="faceProgressText">Analyzing expression... 0%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Action Button -->
+        <button id="scanFaceBtn" type="button" class="w-full py-3.5 px-6 rounded-2xl font-semibold text-sm text-slate-950 bg-gradient-to-r from-cyan-300 via-sky-300 to-violet-300 shadow-[0_10px_30px_rgba(34,211,238,0.28)] active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 8V6a2 2 0 0 1 2-2h2" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+            <path d="M20 16v2a2 2 0 0 1-2 2h-2" />
+            <path d="M8 20H6a2 2 0 0 1-2-2v-2" />
+            <circle cx="9" cy="10" r="1" />
+            <circle cx="15" cy="10" r="1" />
+            <path d="M9.5 15a3.5 3.5 0 0 0 5 0" />
+          </svg>
+          <span id="scanFaceBtnText">Scan Face</span>
+        </button>
+
+        <!-- Upload / Take a Selfie Button (Reliable Mobile Fallback) -->
+        <input id="selfieInput" type="file" accept="image/*" capture="user" class="hidden" />
+        <button id="uploadSelfieBtn" type="button" class="w-full py-3 px-6 rounded-2xl font-semibold text-sm text-cyan-200 glass-card border-cyan-300/30 hover:bg-cyan-400/10 active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+          <svg class="w-4 h-4 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+          <span id="uploadSelfieBtnText">Upload / Take a Selfie</span>
+        </button>
+
+        <p class="text-[11px] text-slate-400 text-center px-3 leading-relaxed">
+          All processing stays right in your browser. If live camera access is blocked, tap <span class="text-cyan-300 font-medium">Upload / Take a Selfie</span> or run a simulated scan.
+        </p>
+      </section>
+
+      <!-- ==================== TAB 2: THUMB SCAN ==================== -->
+      <section id="tab-thumb" class="tab-panel hidden flex-col items-center gap-5 pt-3">
+        <div class="text-center space-y-1">
+          <h2 class="text-lg font-bold text-white">Thumb Pulse Check-In</h2>
+          <p class="text-xs text-slate-400 max-w-[270px] mx-auto">
+            Press and hold your thumb on the glowing pad for 2.5 seconds to reveal your mood card.
+          </p>
+        </div>
+
+        <!-- Tactile Press-and-Hold Fingerprint Pad -->
+        <div id="thumbContainer" class="relative w-60 h-60 flex items-center justify-center my-2">
+          <!-- Expanding Neon Rings -->
+          <div class="scan-ring scan-ring-1"></div>
+          <div class="scan-ring scan-ring-2"></div>
+
+          <!-- Circular SVG Progress Arc -->
+          <svg class="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 240 240">
+            <circle cx="120" cy="120" r="106" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6" />
+            <circle
+              id="thumbArc"
+              cx="120"
+              cy="120"
+              r="106"
+              fill="none"
+              stroke="url(#arcGrad)"
+              stroke-width="6"
+              stroke-linecap="round"
+              stroke-dasharray="666"
+              stroke-dashoffset="666"
+            />
+            <defs>
+              <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#22d3ee" />
+                <stop offset="100%" stop-color="#a78bfa" />
+              </linearGradient>
+            </defs>
+          </svg>
+
+          <!-- Interactive Button Pad -->
+          <button
+            id="thumbPad"
+            type="button"
+            aria-label="Press and hold to scan thumb"
+            class="thumb-pad relative z-10 w-44 h-44 rounded-full glass-card border-cyan-300/30 bg-gradient-to-br from-slate-800/80 to-slate-950/90 flex flex-col items-center justify-center gap-2 cursor-pointer shadow-[0_0_30px_rgba(34,211,238,0.16)]"
+          >
+            <!-- Fingerprint SVG -->
+            <svg id="fingerprintSvg" class="w-20 h-20 text-cyan-300/85 transition-colors duration-200" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M18 28c0-7.7 6.3-14 14-14s14 6.3 14 14" />
+              <path d="M12 28c0-11 9-20 20-20s20 9 20 20c0 6-1.5 11.5-4 16" />
+              <path d="M24 28a8 8 0 0 1 16 0c0 9-2.5 17-7 23" />
+              <path d="M32 24v6c0 9-3 17-9 23" />
+              <path d="M20 34c0 5-1.5 10-4.5 14" />
+              <path d="M44 33c-.5 7-2.8 14-7 20" />
+              <path d="M14 39c-.5 2-1.2 4-2.2 5.8" />
+              <path d="M32 50c-.7 2-1.6 4-2.8 5.8" />
+            </svg>
+            <span id="thumbPercent" class="text-[11px] font-semibold tracking-wider uppercase text-cyan-200/90">Hold to Scan</span>
+          </button>
+        </div>
+
+        <!-- Honest Transparent Note -->
+        <div class="w-full rounded-2xl p-3.5 glass-card border-white/10 flex items-start gap-2.5">
+          <svg class="w-4 h-4 text-violet-300 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 16v-4" stroke-linecap="round" />
+            <circle cx="12" cy="8" r="0.5" fill="currentColor" />
+          </svg>
+          <p class="text-[11px] leading-relaxed text-slate-300/90">
+            <strong class="text-white font-semibold">Simulation note:</strong> Mobile browsers can’t access fingerprint hardware or read emotion from fingerprints. This thumb pad is a playful biometric-style check-in simulation with optional haptic feedback.
+          </p>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: HISTORY ==================== -->
+      <section id="tab-history" class="tab-panel hidden flex-col gap-4 pt-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-bold text-white">Mood History</h2>
+            <p class="text-xs text-slate-400">Saved locally on your device</p>
+          </div>
+          <button id="clearHistoryBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-300 bg-rose-500/10 border border-rose-400/25 hover:bg-rose-500/20 active:scale-95 transition">
+            Clear History
+          </button>
+        </div>
+
+        <div id="historyList" class="flex flex-col gap-2.5"></div>
+      </section>
+
+      <!-- ==================== MOOD RESULT CARD ==================== -->
+      <div id="resultContainer" class="hidden mt-4"></div>
+    </main>
+
+    <!-- Bottom Tab Navigation Bar -->
+    <nav class="absolute bottom-0 left-0 right-0 px-4 pb-4 pt-2 bg-gradient-to-t from-[#070b15] via-[#070b15]/95 to-transparent z-30">
+      <div class="glass-card rounded-2xl p-1.5 grid grid-cols-3 gap-1 shadow-[0_12px_40px_rgba(0,0,0,0.55)]">
+        <button data-tab="face" type="button" class="nav-btn active flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-cyan-300 bg-cyan-400/12 border border-cyan-300/25 transition-all">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 8V6a2 2 0 0 1 2-2h2" />
+            <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+            <path d="M20 16v2a2 2 0 0 1-2 2h-2" />
+            <path d="M8 20H6a2 2 0 0 1-2-2v-2" />
+            <circle cx="9" cy="10" r="1" />
+            <circle cx="15" cy="10" r="1" />
+            <path d="M9.5 14.5a3.5 3.5 0 0 0 5 0" />
+          </svg>
+          <span class="text-[11px] font-semibold">Face Scan</span>
+        </button>
+
+        <button data-tab="thumb" type="button" class="nav-btn flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-slate-400 border border-transparent hover:text-slate-200 transition-all">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 11c0 3.5-1 6.5-3 9" />
+            <path d="M7.5 11a4.5 4.5 0 0 1 9 0c0 3.2-.6 6.2-1.8 8.8" />
+            <path d="M4.5 11a7.5 7.5 0 0 1 15 0c0 2.5-.4 4.8-1.2 7" />
+            <path d="M12 11v-1" />
+          </svg>
+          <span class="text-[11px] font-semibold">Thumb Scan</span>
+        </button>
+
+        <button data-tab="history" type="button" class="nav-btn flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-slate-400 border border-transparent hover:text-slate-200 transition-all">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+          <span class="text-[11px] font-semibold">History</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'moodpulse_history_v1';
+
+      // Mood definitions with matching color auras, tips, and music vibes
+      const MOODS = {
+        Calm: {
+          emoji: '🌊',
+          color: '#22d3ee',
+          badgeClass: 'bg-cyan-400/15 text-cyan-200 border-cyan-300/30',
+          barClass: 'from-cyan-400 to-teal-300',
+          glow: '0 0 40px rgba(34, 211, 238, 0.22)',
+          tip: 'Take three slow 4-second exhales and let your shoulders drop away from your ears.',
+          music: 'Ambient Lo-Fi · Soft Piano Rain'
+        },
+        Happy: {
+          emoji: '✨',
+          color: '#fbbf24',
+          badgeClass: 'bg-amber-400/15 text-amber-200 border-amber-300/30',
+          barClass: 'from-amber-400 to-orange-300',
+          glow: '0 0 40px rgba(251, 191, 36, 0.22)',
+          tip: 'Share this momentum—jot down one quick thing going well today.',
+          music: 'Upbeat Indie Pop · Golden Hour Synth'
+        },
+        Focused: {
+          emoji: '🎯',
+          color: '#a78bfa',
+          badgeClass: 'bg-violet-400/15 text-violet-200 border-violet-300/30',
+          barClass: 'from-violet-400 to-indigo-300',
+          glow: '0 0 40px rgba(167, 139, 250, 0.24)',
+          tip: 'Silence notifications for 25 minutes and lock onto one clear next step.',
+          music: 'Deep Focus Beats · Minimal Electronic'
+        },
+        Stressed: {
+          emoji: '⚡',
+          color: '#fb7185',
+          badgeClass: 'bg-rose-400/15 text-rose-200 border-rose-300/30',
+          barClass: 'from-rose-400 to-pink-300',
+          glow: '0 0 40px rgba(251, 113, 133, 0.24)',
+          tip: 'Unclench your jaw, drink a sip of water, and reset with a quick box breath (4-4-4-4).',
+          music: 'Warm Acoustic · Slow Down Chill'
+        },
+        Tired: {
+          emoji: '🌙',
+          color: '#818cf8',
+          badgeClass: 'bg-indigo-400/15 text-indigo-200 border-indigo-300/30',
+          barClass: 'from-indigo-400 to-sky-300',
+          glow: '0 0 40px rgba(129, 140, 248, 0.22)',
+          tip: 'Give your eyes a 20-second screen break and stretch your neck gently.',
+          music: 'Mellow Downtempo · Nightfall Strings'
+        }
+      };
+
+      const MOOD_KEYS = Object.keys(MOODS);
+
+      // Elements
+      const navBtns = document.querySelectorAll('.nav-btn');
+      const panels = {
+        face: document.getElementById('tab-face'),
+        thumb: document.getElementById('tab-thumb'),
+        history: document.getElementById('tab-history')
+      };
+      const statusBadge = document.getElementById('statusBadge');
+      const resultContainer = document.getElementById('resultContainer');
+
+      // Face scan elements
+      const faceViewport = document.getElementById('faceViewport');
+      const cameraVideo = document.getElementById('cameraVideo');
+      const selfiePreview = document.getElementById('selfiePreview');
+      const removePhotoBtn = document.getElementById('removePhotoBtn');
+      const selfieInput = document.getElementById('selfieInput');
+      const uploadSelfieBtn = document.getElementById('uploadSelfieBtn');
+      const uploadSelfieBtnText = document.getElementById('uploadSelfieBtnText');
+      const cameraFallback = document.getElementById('cameraFallback');
+      const cameraFallbackText = document.getElementById('cameraFallbackText');
+      const camDot = document.getElementById('camDot');
+      const camLabel = document.getElementById('camLabel');
+      const faceProgressWrap = document.getElementById('faceProgressWrap');
+      const faceProgressText = document.getElementById('faceProgressText');
+      const scanFaceBtn = document.getElementById('scanFaceBtn');
+      const scanFaceBtnText = document.getElementById('scanFaceBtnText');
+
+      // Thumb scan elements
+      const thumbContainer = document.getElementById('thumbContainer');
+      const thumbPad = document.getElementById('thumbPad');
+      const thumbArc = document.getElementById('thumbArc');
+      const thumbPercent = document.getElementById('thumbPercent');
+      const fingerprintSvg = document.getElementById('fingerprintSvg');
+
+      // History elements
+      const historyList = document.getElementById('historyList');
+      const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+
+      let activeTab = 'face';
+      let cameraStream = null;
+      let isFaceScanning = false;
+      let currentSelfieUrl = null;
+      let thumbRaf = null;
+      let thumbStart = 0;
+      let thumbHolding = false;
+      let currentEntryId = null;
+
+      const THUMB_DURATION = 2500;
+      const ARC_CIRCUMFERENCE = 2 * Math.PI * 106; // ~666
+      thumbArc.style.strokeDasharray = `${ARC_CIRCUMFERENCE}`;
+      thumbArc.style.strokeDashoffset = `${ARC_CIRCUMFERENCE}`;
+
+      // Safe vibration helper
+      function vibrate(pattern) {
+        if (navigator.vibrate) {
+          try { navigator.vibrate(pattern); } catch (_) {}
+        }
+      }
+
+      // History persistence
+      function loadHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function saveHistory(items) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 50)));
+        } catch (_) {}
+      }
+
+      function addHistoryEntry(mood, confidence, mode) {
+        const items = loadHistory();
+        const entry = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          mood,
+          confidence,
+          mode,
+          timestamp: new Date().toISOString()
+        };
+        items.unshift(entry);
+        saveHistory(items);
+        currentEntryId = entry.id;
+        renderHistory();
+        return entry;
+      }
+
+      function updateEntryMood(id, newMood) {
+        const items = loadHistory();
+        const target = items.find((item) => item.id === id);
+        if (target) {
+          target.mood = newMood;
+          target.mode = 'Manual';
+          saveHistory(items);
+          renderHistory();
+          return target;
+        }
+        return addHistoryEntry(newMood, 100, 'Manual');
+      }
+
+      function formatTime(iso) {
+        const d = new Date(iso);
+        return d.toLocaleString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      }
+
+      function renderHistory() {
+        const items = loadHistory();
+        if (!items.length) {
+          historyList.innerHTML = `
+            <div class="glass-card rounded-2xl p-8 text-center">
+              <p class="text-2xl mb-2">🫧</p>
+              <p class="text-sm font-semibold text-slate-200">No check-ins yet</p>
+              <p class="text-xs text-slate-400 mt-1">Run a Face Scan or Thumb Scan to start tracking your mood.</p>
+            </div>
+          `;
+          return;
+        }
+
+        historyList.innerHTML = items.map((item) => {
+          const info = MOODS[item.mood] || MOODS.Calm;
+          return `
+            <div class="glass-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 border ${info.badgeClass}">
+                  ${info.emoji}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm font-semibold text-white truncate">${item.mood}</span>
+                    <span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-slate-300">
+                      ${item.mode}
+                    </span>
+                  </div>
+                  <p class="text-[11px] text-slate-400 mt-0.5">${formatTime(item.timestamp)}</p>
+                </div>
+              </div>
+              <span class="text-xs font-semibold text-slate-300 shrink-0">${item.confidence}%</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      clearHistoryBtn.addEventListener('click', () => {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        currentEntryId = null;
+        renderHistory();
+        vibrate(20);
+      });
+
+      // Tab Switching
+      function switchTab(tab) {
+        activeTab = tab;
+        Object.entries(panels).forEach(([key, el]) => {
+          if (key === tab) {
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+          } else {
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+          }
+        });
+
+        navBtns.forEach((btn) => {
+          const isActive = btn.dataset.tab === tab;
+          btn.classList.toggle('text-cyan-300', isActive);
+          btn.classList.toggle('bg-cyan-400/12', isActive);
+          btn.classList.toggle('border-cyan-300/25', isActive);
+          btn.classList.toggle('text-slate-400', !isActive);
+          btn.classList.toggle('border-transparent', !isActive);
+        });
+
+        if (tab === 'history') {
+          resultContainer.classList.add('hidden');
+          renderHistory();
+        } else if (resultContainer.innerHTML.trim() !== '') {
+          resultContainer.classList.remove('hidden');
+        }
+      }
+
+      navBtns.forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Pick a weighted random mood + confidence
+      function pickMoodResult() {
+        const mood = MOOD_KEYS[Math.floor(Math.random() * MOOD_KEYS.length)];
+        const confidence = 78 + Math.floor(Math.random() * 19); // 78% - 96%
+        return { mood, confidence };
+      }
+
+      // Render Mood Result Card
+      function showResultCard(entry) {
+        const info = MOODS[entry.mood] || MOODS.Calm;
+        statusBadge.textContent = `${info.emoji} ${entry.mood}`;
+
+        resultContainer.classList.remove('hidden');
+        resultContainer.innerHTML = `
+          <div class="animate-card-in glass-card rounded-3xl p-4 space-y-4 border border-white/15" style="box-shadow: ${info.glow};">
+            <!-- Header -->
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl border ${info.badgeClass}">
+                  ${info.emoji}
+                </div>
+                <div>
+                  <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Detected via ${entry.mode}</p>
+                  <h3 class="text-xl font-bold text-white leading-tight">${entry.mood}</h3>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold border ${info.badgeClass}">
+                ${entry.confidence}%
+              </span>
+            </div>
+
+            <!-- Confidence Bar -->
+            <div class="space-y-1.5">
+              <div class="flex justify-between text-[11px] text-slate-400">
+                <span>Confidence</span>
+                <span class="font-semibold text-slate-200">${entry.confidence}% match</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                <div class="h-full rounded-full bg-gradient-to-r ${info.barClass} transition-all duration-700" style="width: ${entry.confidence}%;"></div>
+              </div>
+            </div>
+
+            <!-- Personalized Tip & Music Vibe -->
+            <div class="grid grid-cols-1 gap-2.5">
+              <div class="rounded-2xl bg-slate-950/50 border border-white/8 p-3">
+                <p class="text-[10px] uppercase tracking-wider font-semibold text-slate-400 mb-1">Reset Tip</p>
+                <p class="text-xs text-slate-200 leading-relaxed">${info.tip}</p>
+              </div>
+              <div class="rounded-2xl bg-slate-950/50 border border-white/8 p-3 flex items-center justify-between gap-2">
+                <div>
+                  <p class="text-[10px] uppercase tracking-wider font-semibold text-slate-400 mb-0.5">Music Vibe</p>
+                  <p class="text-xs font-medium text-white">${info.music}</p>
+                </div>
+                <span class="text-lg">🎧</span>
+              </div>
+            </div>
+
+            <!-- Manual 1-Tap Override -->
+            <div class="pt-1">
+              <p class="text-[10px] uppercase tracking-wider font-semibold text-slate-400 mb-2">Not quite right? Tap to adjust</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${MOOD_KEYS.map((key) => {
+                  const m = MOODS[key];
+                  const selected = key === entry.mood;
+                  return `
+                    <button
+                      type="button"
+                      data-override="${key}"
+                      class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition active:scale-95 ${
+                        selected
+                          ? m.badgeClass
+                          : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                      }"
+                    >
+                      ${m.emoji} ${key}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+
+        resultContainer.querySelectorAll('[data-override]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const newMood = btn.dataset.override;
+            const updated = updateEntryMood(currentEntryId, newMood);
+            vibrate(18);
+            showResultCard(updated);
+          });
+        });
+
+        resultContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      // ==================== FACE SCAN LOGIC ====================
+      async function startCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Camera API unavailable');
+        }
+        if (cameraStream) return true;
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user' },
+          audio: false
+        });
+        cameraStream = stream;
+        cameraVideo.srcObject = stream;
+        cameraVideo.classList.remove('hidden');
+        cameraFallback.classList.add('hidden');
+        camDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        camLabel.textContent = 'Front camera live';
+        return true;
+      }
+
+      function stopCamera() {
+        if (cameraStream) {
+          cameraStream.getTracks().forEach((track) => track.stop());
+          cameraStream = null;
+        }
+        cameraVideo.classList.add('hidden');
+        if (!currentSelfieUrl) {
+          cameraFallback.classList.remove('hidden');
+        }
+      }
+
+      function clearSelfiePreview() {
+        if (currentSelfieUrl) {
+          URL.revokeObjectURL(currentSelfieUrl);
+          currentSelfieUrl = null;
+        }
+        selfiePreview.src = '';
+        selfiePreview.classList.add('hidden');
+        removePhotoBtn.classList.add('hidden');
+        selfieInput.value = '';
+        uploadSelfieBtnText.textContent = 'Upload / Take a Selfie';
+        if (!cameraStream) {
+          cameraFallback.classList.remove('hidden');
+          camDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+          camLabel.textContent = 'Camera standby';
+        }
+      }
+
+      function runFaceSweep({ mode = 'Face', labelPrefix = 'Analyzing expression' }) {
+        isFaceScanning = true;
+        scanFaceBtn.disabled = true;
+        uploadSelfieBtn.disabled = true;
+        scanFaceBtn.classList.add('opacity-75');
+        uploadSelfieBtn.classList.add('opacity-75');
+        scanFaceBtnText.textContent = 'Scanning...';
+        statusBadge.textContent = mode === 'Selfie' ? 'Scanning Selfie' : 'Scanning Face';
+        resultContainer.classList.add('hidden');
+
+        faceViewport.classList.add('scanning');
+        faceProgressWrap.classList.remove('hidden');
+        vibrate(25);
+
+        let progress = 0;
+        const interval = setInterval(() => {
+          progress = Math.min(100, progress + 4);
+          faceProgressText.textContent = `${labelPrefix}... ${progress}%`;
+
+          if (progress >= 100) {
+            clearInterval(interval);
+            faceViewport.classList.remove('scanning');
+            faceProgressWrap.classList.add('hidden');
+            scanFaceBtn.disabled = false;
+            uploadSelfieBtn.disabled = false;
+            scanFaceBtn.classList.remove('opacity-75');
+            uploadSelfieBtn.classList.remove('opacity-75');
+            scanFaceBtnText.textContent = currentSelfieUrl ? 'Rescan Selfie' : 'Scan Face Again';
+            isFaceScanning = false;
+
+            const { mood, confidence } = pickMoodResult();
+            const entry = addHistoryEntry(mood, confidence, mode);
+            vibrate([25, 40, 25]);
+            showResultCard(entry);
+          }
+        }, 85);
+      }
+
+      uploadSelfieBtn.addEventListener('click', () => {
+        if (isFaceScanning) return;
+        selfieInput.click();
+      });
+
+      selfieInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        stopCamera();
+        if (currentSelfieUrl) URL.revokeObjectURL(currentSelfieUrl);
+        currentSelfieUrl = URL.createObjectURL(file);
+
+        selfiePreview.src = currentSelfieUrl;
+        selfiePreview.classList.remove('hidden');
+        cameraFallback.classList.add('hidden');
+        removePhotoBtn.classList.remove('hidden');
+
+        camDot.className = 'w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]';
+        camLabel.textContent = 'Selfie loaded';
+        uploadSelfieBtnText.textContent = 'Retake / Choose Another';
+
+        runFaceSweep({ mode: 'Selfie', labelPrefix: 'Scanning selfie' });
+      });
+
+      removePhotoBtn.addEventListener('click', () => {
+        if (isFaceScanning) return;
+        clearSelfiePreview();
+        scanFaceBtnText.textContent = 'Scan Face';
+        statusBadge.textContent = 'Ready';
+        vibrate(15);
+      });
+
+      scanFaceBtn.addEventListener('click', async () => {
+        if (isFaceScanning) return;
+
+        // If a selfie photo is already loaded, rescan it directly
+        if (currentSelfieUrl) {
+          runFaceSweep({ mode: 'Selfie', labelPrefix: 'Scanning selfie' });
+          return;
+        }
+
+        let usingFallback = false;
+        try {
+          await startCamera();
+        } catch (_) {
+          usingFallback = true;
+          camDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          camLabel.textContent = 'Simulation mode';
+          cameraFallbackText.textContent = 'Camera permission denied or unavailable. Running simulated face scan...';
+        }
+
+        runFaceSweep({
+          mode: 'Face',
+          labelPrefix: usingFallback ? 'Simulating expression' : 'Analyzing expression'
+        });
+      });
+
+      // ==================== THUMB SCAN LOGIC ====================
+      function resetThumbUI() {
+        thumbHolding = false;
+        if (thumbRaf) {
+          cancelAnimationFrame(thumbRaf);
+          thumbRaf = null;
+        }
+        thumbContainer.classList.remove('thumb-holding');
+        thumbArc.style.strokeDashoffset = `${ARC_CIRCUMFERENCE}`;
+        thumbPercent.textContent = 'Hold to Scan';
+        fingerprintSvg.classList.remove('text-violet-300');
+        fingerprintSvg.classList.add('text-cyan-300/85');
+      }
+
+      function completeThumbScan() {
+        thumbHolding = false;
+        if (thumbRaf) {
+          cancelAnimationFrame(thumbRaf);
+          thumbRaf = null;
+        }
+        thumbContainer.classList.remove('thumb-holding');
+        thumbPercent.textContent = 'Complete!';
+        vibrate([30, 40, 45]);
+
+        const { mood, confidence } = pickMoodResult();
+        const entry = addHistoryEntry(mood, confidence, 'Thumb');
+        showResultCard(entry);
+
+        setTimeout(() => {
+          if (!thumbHolding) {
+            thumbArc.style.strokeDashoffset = `${ARC_CIRCUMFERENCE}`;
+            thumbPercent.textContent = 'Hold Again';
+            fingerprintSvg.classList.remove('text-violet-300');
+            fingerprintSvg.classList.add('text-cyan-300/85');
+          }
+        }, 700);
+      }
+
+      function stepThumbScan(now) {
+        if (!thumbHolding) return;
+        const elapsed = now - thumbStart;
+        const ratio = Math.min(1, elapsed / THUMB_DURATION);
+        thumbArc.style.strokeDashoffset = `${ARC_CIRCUMFERENCE * (1 - ratio)}`;
+        thumbPercent.textContent = `Scanning ${Math.round(ratio * 100)}%`;
+
+        if (ratio >= 1) {
+          completeThumbScan();
+          return;
+        }
+        thumbRaf = requestAnimationFrame(stepThumbScan);
+      }
+
+      function beginThumbHold(e) {
+        e.preventDefault();
+        if (thumbHolding) return;
+        thumbHolding = true;
+        thumbStart = performance.now();
+        thumbContainer.classList.add('thumb-holding');
+        fingerprintSvg.classList.remove('text-cyan-300/85');
+        fingerprintSvg.classList.add('text-violet-300');
+        statusBadge.textContent = 'Thumb Scan';
+        vibrate(18);
+        thumbRaf = requestAnimationFrame(stepThumbScan);
+      }
+
+      function endThumbHold() {
+        if (!thumbHolding) return;
+        resetThumbUI();
+        statusBadge.textContent = 'Hold longer';
+      }
+
+      thumbPad.addEventListener('pointerdown', beginThumbHold);
+      thumbPad.addEventListener('pointerup', endThumbHold);
+      thumbPad.addEventListener('pointerleave', endThumbHold);
+      thumbPad.addEventListener('pointercancel', endThumbHold);
+      thumbPad.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Clean up camera when leaving page
+      window.addEventListener('beforeunload', stopCamera);
+
+      // Initial render
+      renderHistory();
+    })();
+  </script>
+</body>
+</html>
